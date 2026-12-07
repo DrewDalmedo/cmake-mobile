@@ -47,7 +47,8 @@ run_case() {
     local name=$1
     echo "=================== case: $name"
     adb logcat -c
-    adb install -r "$apk" | tail -1
+    adb uninstall $pkg > /dev/null 2>&1
+    adb install "$apk" | tail -1
     adb shell am start -W -n $pkg/.MainActivity | grep -E 'Status|Error'
     sleep 6
     state "$name after launch"
@@ -69,6 +70,12 @@ run_case() {
     sleep 2
 }
 
+certs() {
+    ls -la --time-style=full-iso "$HOME"/.android/*.keystore
+    "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs "$apk" | grep -E 'SHA-256|DN'
+}
+
+certs
 run_case default
 
 echo "=================== rebuilding with the hint"
@@ -77,6 +84,7 @@ git diff --stat src/main.c
 git diff src/main.c | grep '^[+-] '
 (cd android && ./gradlew -q assembleDebug) || exit 1
 
+certs
 run_case hint
 
 adb emu kill || true
