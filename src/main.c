@@ -217,6 +217,10 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     SDL_SetRenderDrawColor(renderer, 160, 170, 185, 255);
     SDL_RenderDebugText(renderer, text_x, text_y + 14.0f, hint);
 
+    /* Put the scale back. SDL_ConvertEventToRenderCoordinates() uses whatever
+       scale is current when the next input event arrives. */
+    SDL_SetRenderScale(renderer, scale, scale);
+
     SDL_RenderPresent(renderer);
     return SDL_APP_CONTINUE;
 }
