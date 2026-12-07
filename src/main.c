@@ -15,7 +15,8 @@
 
 #define MAX_BOXES 256
 #define BOX_SIZE 48.0f
-#define TEXT_SCALE 2.0f
+#define MARGIN 16.0f
+#define MAX_TEXT_SCALE 2.0f
 
 typedef struct Box {
     float x, y;   /* top-left corner */
@@ -203,16 +204,18 @@ SDL_AppResult SDL_AppIterate(void *appstate)
         SDL_RenderFillRect(renderer, &rect);
     }
 
-    /* SDL's built-in debug font is 8 pixels tall, so draw it magnified. */
-    const float text_scale = scale * TEXT_SCALE;
-    const float text_x = (safe.x + 16.0f) / TEXT_SCALE;
-    const float text_y = (safe.y + 16.0f) / TEXT_SCALE;
-    SDL_SetRenderScale(renderer, text_scale, text_scale);
+    /* SDL's built-in debug font is 8 pixels square, so magnify it. A phone
+       held upright is narrow, though, so never past what fits the width. */
+    static const char hint[] = "Tap or click to add a box";
+    const float hint_width = (float)SDL_strlen(hint) * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+    const float text_scale = SDL_clamp((safe.w - 2.0f * MARGIN) / hint_width, 1.0f, MAX_TEXT_SCALE);
+    const float text_x = (safe.x + MARGIN) / text_scale;
+    const float text_y = (safe.y + MARGIN) / text_scale;
+    SDL_SetRenderScale(renderer, scale * text_scale, scale * text_scale);
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
     SDL_RenderDebugTextFormat(renderer, text_x, text_y, "Hello from %s!", SDL_GetPlatform());
     SDL_SetRenderDrawColor(renderer, 160, 170, 185, 255);
-    SDL_RenderDebugTextFormat(renderer, text_x, text_y + 14.0f,
-                              "Tap or click to add a box (%d of %d)", app->box_count, MAX_BOXES);
+    SDL_RenderDebugText(renderer, text_x, text_y + 14.0f, hint);
 
     SDL_RenderPresent(renderer);
     return SDL_APP_CONTINUE;

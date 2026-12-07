@@ -38,7 +38,7 @@ android {
     // than keeping a copy in this project.
     sourceSets {
         getByName("main") {
-            java.srcDir("../../external/SDL/android-project/app/src/main/java")
+            java.directories += "../../external/SDL/android-project/app/src/main/java"
         }
     }
 }
