@@ -132,17 +132,22 @@ jobs:
           adb install "$apk"
           adb logcat -c
           adb shell am start -W -n com.example.hellosdl/.MainActivity
-          sleep 15
+          set +e
+          sleep 12
+          echo "PID after launch: [$(adb shell pidof com.example.hellosdl)]"
+          adb exec-out screencap -p > before.png
           adb shell input tap 300 1200
           adb shell input tap 600 1500
           adb shell input tap 800 900
-          sleep 2
-          adb shell pidof com.example.hellosdl
-          adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' || true
-          adb logcat -d | grep -E 'SDL|hellosdl|AndroidRuntime|FATAL' | tail -60 || true
-          adb exec-out screencap -p > android.png
+          sleep 3
+          echo "PID after taps: [$(adb shell pidof com.example.hellosdl)]"
+          adb exec-out screencap -p > after.png
+          adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'
+          adb logcat -d -v brief | grep -E 'SDL|hellosdl|AndroidRuntime|FATAL|DEBUG   |libc    |linker' | tail -200
           set +x
-          echo SCREENSHOT-BEGIN; base64 -w0 android.png; echo; echo SCREENSHOT-END
+          ls -la before.png after.png
+          echo SHOT-BEFORE-BEGIN; base64 before.png; echo SHOT-BEFORE-END
+          echo SHOT-AFTER-BEGIN; base64 after.png; echo SHOT-AFTER-END
           adb emu kill || true
       - uses: actions/upload-artifact@v6
         with:
