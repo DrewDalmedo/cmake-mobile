@@ -32,11 +32,11 @@ git clone --recurse-submodules --shallow-submodules https://github.com/DrewDalme
 
 If you already cloned without it, run `git submodule update --init --depth 1`.
 
-Every platform needs CMake 3.22 or newer.
-
 ## Windows
 
-Needs Visual Studio with the "Desktop development with C++" workload.
+Needs Visual Studio with the "Desktop development with C++" workload, and CMake
+3.22 or newer. Visual Studio's own CMake works if you run the commands from a
+"Developer PowerShell for VS" prompt.
 
 ```bat
 cmake --preset windows
@@ -55,7 +55,7 @@ cmake --build --preset windows-mingw    # build/windows-mingw/HelloSDL.exe
 
 ## iOS
 
-Needs a Mac with Xcode.
+Needs a Mac with Xcode, and CMake 3.22 or newer (`brew install cmake`).
 
 ```sh
 cmake --preset ios                      # generates build/ios/HelloSDL.xcodeproj
@@ -82,7 +82,7 @@ cmake --build --preset ios-device       # build/ios/Release-iphoneos/HelloSDL.ap
 ## Android
 
 Needs JDK 17 or newer and the Android SDK. Android Studio provides both. Gradle
-downloads the right NDK and CMake by itself.
+downloads the NDK and CMake it needs by itself.
 
 ```sh
 cd android
