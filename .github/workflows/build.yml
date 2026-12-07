@@ -110,9 +110,12 @@ jobs:
         run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk 'lib/*'
       - name: Launch test in the emulator (temporary)
         continue-on-error: true
+        timeout-minutes: 20
         run: |
           set -x
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           unzip -q -o "$apk" 'lib/x86_64/*' -d apk
           readelf -d apk/lib/x86_64/libmain.so | grep -E 'NEEDED|SONAME'
@@ -124,8 +127,8 @@ jobs:
           yes | "$tools/sdkmanager" --install emulator "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd -n test -k "$image" --device pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          adb wait-for-device
-          timeout 600 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+          timeout 180 adb wait-for-device || { cat emulator.log; exit 1; }
+          timeout 600 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
           adb install "$apk"
           adb logcat -c
           adb shell am start -W -n com.example.hellosdl/.MainActivity
