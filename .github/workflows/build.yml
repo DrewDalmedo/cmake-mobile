@@ -131,30 +131,30 @@ jobs:
           timeout 600 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
           adb install "$apk"
           set +ex
-          for attempt in 1 2 3; do
+          pid() { echo "$1: pid [$(adb shell pidof com.example.hellosdl)]"; }
+          log() { adb logcat -d -v brief | grep -E 'Config changes=|finishDrawing of relaunch|hellosdl.*has died|System.exit|V/SDL .*(onCreate|onDestroy|activity finished|onConfigurationChanged|Window size)' | cut -c1-400 | tail -30; }
+          echo "--- config changes during boot"; log
+          for attempt in 1 2; do
             adb logcat -c
             adb shell am start -W -n com.example.hellosdl/.MainActivity | grep -E 'Status|LaunchState'
-            for t in 5 10 15; do sleep 5; echo "attempt $attempt, ${t}s: pid [$(adb shell pidof com.example.hellosdl)]"; done
-            adb shell input tap 300 1200; adb shell input tap 600 1500; adb shell input tap 800 900
-            sleep 2
-            echo "attempt $attempt, after taps: pid [$(adb shell pidof com.example.hellosdl)]"
-            if [ "$attempt" = 3 ]; then
-              adb shell settings put system accelerometer_rotation 0
-              adb shell settings put system user_rotation 1
+            for t in 5 10 15 20; do sleep 5; pid "attempt $attempt, ${t}s"; done
+            echo "--- logcat (attempt $attempt)"; log
+            if [ "$attempt" = 2 ]; then
+              adb logcat -c
+              adb shell wm density 300
+              sleep 5
+              pid "after changing the display density"
+              adb exec-out screencap -p > density.png
+              adb shell wm density reset
               sleep 4
-              echo "attempt $attempt, after rotating: pid [$(adb shell pidof com.example.hellosdl)]"
-              adb exec-out screencap -p > rotated.png
-              adb shell settings put system user_rotation 0
-              sleep 3
-              echo "attempt $attempt, after rotating back: pid [$(adb shell pidof com.example.hellosdl)]"
+              pid "after resetting the display density"
+              echo "--- logcat (density)"; log
             fi
-            echo "--- logcat (attempt $attempt)"
-            adb logcat -d -v brief | grep -E 'hellosdl|./SDL|AndroidRuntime|FATAL|DEBUG   ' | grep -iE 'died|kill|finish|crash|fatal|exit|config|relaunch|recreat|destroy|onPause|onStop|signal|backtrace|ANR|orientation|surfaceChanged|Window size' | tail -40
             adb shell am force-stop com.example.hellosdl
             sleep 2
           done
-          ls -la rotated.png
-          echo SHOT-ROTATED-BEGIN; base64 rotated.png; echo SHOT-ROTATED-END
+          ls -la density.png
+          echo SHOT-DENSITY-BEGIN; base64 density.png; echo SHOT-DENSITY-END
           adb emu kill || true
       - uses: actions/upload-artifact@v6
         with:
