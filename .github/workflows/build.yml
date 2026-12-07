@@ -128,33 +128,17 @@ jobs:
           echo no | "$tools/avdmanager" create avd -n test -k "$image" --device pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           timeout 180 adb wait-for-device || { cat emulator.log; exit 1; }
-          timeout 600 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
-          adb install "$apk"
           set +ex
-          pid() { echo "$1: pid [$(adb shell pidof com.example.hellosdl)]"; }
-          log() { adb logcat -d -v brief | grep -E 'Config changes=|finishDrawing of relaunch|hellosdl.*has died|System.exit|V/SDL .*(onCreate|onDestroy|activity finished|onConfigurationChanged|Window size)' | cut -c1-400 | tail -30; }
-          echo "--- config changes during boot"; log
-          for attempt in 1 2; do
-            adb logcat -c
-            adb shell am start -W -n com.example.hellosdl/.MainActivity | grep -E 'Status|LaunchState'
-            for t in 5 10 15 20; do sleep 5; pid "attempt $attempt, ${t}s"; done
-            echo "--- logcat (attempt $attempt)"; log
-            if [ "$attempt" = 2 ]; then
-              adb logcat -c
-              adb shell wm density 300
-              sleep 5
-              pid "after changing the display density"
-              adb exec-out screencap -p > density.png
-              adb shell wm density reset
-              sleep 4
-              pid "after resetting the display density"
-              echo "--- logcat (density)"; log
-            fi
-            adb shell am force-stop com.example.hellosdl
-            sleep 2
-          done
-          ls -la density.png
-          echo SHOT-DENSITY-BEGIN; base64 density.png; echo SHOT-DENSITY-END
+          # Install as early as possible and launch the moment boot completes,
+          # so that the SIM's mcc/mnc configuration change arrives while the
+          # app is already running.
+          timeout 600 sh -c "until adb install -r '$apk' 2>/dev/null | grep -q Success; do sleep 1; done" || { tail -50 emulator.log; exit 1; }
+          echo "installed"
+          timeout 600 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 0.3; done'
+          adb shell am start -W -n com.example.hellosdl/.MainActivity | grep -E 'Status|LaunchState'
+          for t in 5 10 15 20 25 30 35 40; do sleep 5; echo "${t}s: pid [$(adb shell pidof com.example.hellosdl)]"; done
+          echo "--- logcat"
+          adb logcat -d -v time | grep -E 'Config changes=|finishDrawing of relaunch|hellosdl.*has died|hellosdl.*System.exit|V/SDL .*(onCreate|onDestroy|activity finished|onConfigurationChanged|Window size)|Displayed com.example.hellosdl' | cut -c1-150 | tail -40
           adb emu kill || true
       - uses: actions/upload-artifact@v6
         with:
