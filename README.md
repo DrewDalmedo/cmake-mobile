@@ -96,6 +96,13 @@ On the command line Gradle finds the SDK through the `ANDROID_HOME` environment
 variable, or through an `android/local.properties` file containing
 `sdk.dir=/path/to/Android/sdk`.
 
+If the app closes by itself: SDL closes the app whenever Android re-creates its
+activity. `AndroidManifest.xml` lists the configuration changes that should not
+cause that (rotation, resizing, dark mode and so on), but a few system changes
+cannot be listed, such as switching between gesture and button navigation. It
+can also happen in the first seconds after an emulator boots. Opening the app
+again starts it fresh.
+
 ## How it works
 
 **One build description.** `CMakeLists.txt` adds SDL with `add_subdirectory`, so
