@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows:
     name: Windows (Visual Studio)
@@ -19,25 +23,6 @@ jobs:
         run: cmake --preset windows
       - name: Build
         run: cmake --build --preset windows
-      - name: Launch test (temporary)
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $p = Start-Process build/windows/Release/HelloSDL.exe -PassThru
-          Start-Sleep -Seconds 8
-          if ($p.HasExited) { throw "HelloSDL.exe exited early with code $($p.ExitCode)" }
-          Write-Host "HelloSDL.exe is running, pid $($p.Id), window title '$((Get-Process -Id $p.Id).MainWindowTitle)'"
-          try {
-            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $bmp.Save("$PWD\windows.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
-            Write-Host "SCREENSHOT-BEGIN"
-            Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\windows.jpg")))
-            Write-Host "SCREENSHOT-END"
-          } catch { Write-Host "screenshot failed: $_" }
-          Stop-Process -Id $p.Id
       - uses: actions/upload-artifact@v6
         with:
           name: HelloSDL-windows
@@ -69,32 +54,8 @@ jobs:
         run: cmake --preset ios
       - name: Build for the simulator
         run: cmake --build --preset ios-simulator
-      - name: Launch test in the simulator (temporary)
-        continue-on-error: true
-        run: |
-          set -x
-          app=build/ios/Debug-iphonesimulator/HelloSDL.app
-          lipo -info "$app/HelloSDL"
-          plutil -p "$app/Info.plist"
-          udid=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
-          xcrun simctl list devices available | grep "$udid"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid"
-          xcrun simctl install "$udid" "$app"
-          xcrun simctl launch "$udid" com.example.hellosdl
-          sleep 20
-          xcrun simctl spawn "$udid" launchctl list | grep -i hellosdl
-          xcrun simctl io "$udid" screenshot ios.png
-          sips -Z 700 -s format jpeg ios.png --out ios.jpg
-          set +x
-          echo SCREENSHOT-BEGIN; base64 -i ios.jpg; echo SCREENSHOT-END
       - name: Build for devices (unsigned)
         run: cmake --build --preset ios-device -- CODE_SIGNING_ALLOWED=NO
-      - name: Inspect the device build (temporary)
-        if: always()
-        run: |
-          app=build/ios/Release-iphoneos/HelloSDL.app
-          ls -la "$app" && lipo -info "$app/HelloSDL" && plutil -p "$app/Info.plist"
 
   android:
     name: Android
@@ -108,39 +69,6 @@ jobs:
         run: ./gradlew assembleDebug
       - name: List the native libraries in the APK
         run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk 'lib/*'
-      - name: Launch test in the emulator (temporary)
-        continue-on-error: true
-        timeout-minutes: 20
-        run: |
-          set -x
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
-          unzip -q -o "$apk" 'lib/x86_64/*' -d apk
-          readelf -d apk/lib/x86_64/libmain.so | grep -E 'NEEDED|SONAME'
-          readelf --dyn-syms -W apk/lib/x86_64/libmain.so | grep -E ' SDL_main$'
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image='system-images;android-35;google_apis;x86_64'
-          yes | "$tools/sdkmanager" --install emulator "$image" > /dev/null
-          echo no | "$tools/avdmanager" create avd -n test -k "$image" --device pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 180 adb wait-for-device || { cat emulator.log; exit 1; }
-          set +ex
-          # Install as early as possible and launch the moment boot completes,
-          # so that the SIM's mcc/mnc configuration change arrives while the
-          # app is already running.
-          timeout 600 sh -c "until adb install -r '$apk' 2>/dev/null | grep -q Success; do sleep 1; done" || { tail -50 emulator.log; exit 1; }
-          echo "installed"
-          # Start the app at the first moment the system accepts it.
-          timeout 600 bash -c 'until adb shell am start -W -n com.example.hellosdl/.MainActivity 2>&1 | tee /dev/stderr | grep -q "Status: ok"; do sleep 0.5; done'
-          echo "launched, boot_completed=[$(adb shell getprop sys.boot_completed)]"
-          for t in 5 10 15 20 25 30 35 40; do sleep 5; echo "${t}s: pid [$(adb shell pidof com.example.hellosdl)]"; done
-          echo "--- logcat"
-          adb logcat -d -v time | grep -E 'Config changes=|finishDrawing of relaunch|hellosdl.*has died|hellosdl.*System.exit|V/SDL .*(onCreate|onDestroy|activity finished|onConfigurationChanged|Window size)|Displayed com.example.hellosdl' | cut -c1-150 | tail -40
-          adb emu kill || true
       - uses: actions/upload-artifact@v6
         with:
           name: HelloSDL-android
