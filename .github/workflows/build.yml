@@ -134,8 +134,9 @@ jobs:
           # app is already running.
           timeout 600 sh -c "until adb install -r '$apk' 2>/dev/null | grep -q Success; do sleep 1; done" || { tail -50 emulator.log; exit 1; }
           echo "installed"
-          timeout 600 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 0.3; done'
-          adb shell am start -W -n com.example.hellosdl/.MainActivity | grep -E 'Status|LaunchState'
+          # Start the app at the first moment the system accepts it.
+          timeout 600 bash -c 'until adb shell am start -W -n com.example.hellosdl/.MainActivity 2>&1 | tee /dev/stderr | grep -q "Status: ok"; do sleep 0.5; done'
+          echo "launched, boot_completed=[$(adb shell getprop sys.boot_completed)]"
           for t in 5 10 15 20 25 30 35 40; do sleep 5; echo "${t}s: pid [$(adb shell pidof com.example.hellosdl)]"; done
           echo "--- logcat"
           adb logcat -d -v time | grep -E 'Config changes=|finishDrawing of relaunch|hellosdl.*has died|hellosdl.*System.exit|V/SDL .*(onCreate|onDestroy|activity finished|onConfigurationChanged|Window size)|Displayed com.example.hellosdl' | cut -c1-150 | tail -40
